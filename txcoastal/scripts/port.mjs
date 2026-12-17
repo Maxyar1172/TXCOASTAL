@@ -9,7 +9,7 @@
 //   2. getSolunarTimes / getSolunarPeriodAtTime /
 //      getSolunarMajorHours                           →  imported from ./solunar.js (real moon times)
 //      TideSolunarCard (Forecast tab)                 →  imported from ./TideSolunarCard.jsx
-//   3. Tells solunar.js which bay is selected
+//   3. Tells solunar.js which bay is selected, and pre-saves its tides for offline
 //   4. ReactDOM.createRoot(...) at the bottom          →  `export default App` (main.jsx mounts it)
 import fs from "node:fs";
 import path from "node:path";
@@ -52,12 +52,12 @@ removeFunction("getSolunarPeriodAtTime");
 removeFunction("getSolunarMajorHours"); // Prime Windows calendar uses real transits too
 code =
   `import { getSolunarTimes, getSolunarPeriodAtTime, getSolunarMajorHours, setSolunarLocation } from "./solunar.js";\n` +
-  `import TideSolunarCard from "./TideSolunarCard.jsx";\n` + code;
+  `import TideSolunarCard, { prefetchTides } from "./TideSolunarCard.jsx";\n` + code;
 
 // 3. Keep solunar.js pointed at the selected bay
 const locLine = code.match(/^(\s*)const \[location, *setLocation\] *= *useState\([^\n]*\n/m);
 must(locLine, "`const [location, setLocation] = useState(...)` in App");
-code = code.replace(locLine[0], `${locLine[0]}${locLine[1]}setSolunarLocation(location.lat, location.lon);\n`);
+code = code.replace(locLine[0], `${locLine[0]}${locLine[1]}setSolunarLocation(location.lat, location.lon);\n${locLine[1]}prefetchTides(location.noaa); // save tides for offline even if Forecast is never opened\n`);
 
 // 4. Mounting moves to main.jsx
 code = code.replace(/^const root = ReactDOM\.createRoot\([^\n]*\n/m, "");

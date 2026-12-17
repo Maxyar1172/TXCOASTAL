@@ -89,6 +89,15 @@ async function loadTides(station) {
   return out;
 }
 
+// Called by App on every load / bay change, so tides are saved for offline use
+// even if the Forecast tab is never opened. Runs once per station per session.
+const prefetched = new Set();
+export function prefetchTides(station) {
+  if (!station || prefetched.has(station)) return;
+  prefetched.add(station);
+  setTimeout(() => loadTides(station).catch(() => prefetched.delete(station)), 1500);
+}
+
 // Tide height at hour h (linear between 30-min points)
 function heightAt(curve, h) {
   if (!curve?.length) return null;

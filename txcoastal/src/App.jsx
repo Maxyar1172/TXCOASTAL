@@ -1,5 +1,5 @@
 import { getSolunarTimes, getSolunarPeriodAtTime, getSolunarMajorHours, setSolunarLocation } from "./solunar.js";
-import TideSolunarCard from "./TideSolunarCard.jsx";
+import TideSolunarCard, { prefetchTides } from "./TideSolunarCard.jsx";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   LineChart, Line, AreaChart, Area,
@@ -4059,6 +4059,7 @@ function App() {
   const [tab,setTab]=useState("dashboard");
   const [location,setLocation]=useState(LOCATION_MAP[prefs.locationId]||LOCATION_MAP["corpus-christi"]);
   setSolunarLocation(location.lat, location.lon);
+  prefetchTides(location.noaa); // save tides for offline even if Forecast is never opened
   const [journal,setJournal]=useState(loadJournal);
   const [weights,setWeights]=useState(prefs.weights||getBayPresetWeights(prefs.locationId||"corpus-christi"));
   const [sidebarOpen,setSidebarOpen]=useState(true);
