@@ -1,4 +1,4 @@
-import { getSolunarTimes, getSolunarPeriodAtTime, getSolunarMajorHours, setSolunarLocation } from "./solunar.js";
+import { getSolunarTimes, getSolunarPeriodAtTime, getSolunarMajorHours, setSolunarLocation, texasISO } from "./solunar.js";
 import TideSolunarCard, { prefetchTides } from "./TideSolunarCard.jsx";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
@@ -70,15 +70,15 @@ const REGIONS = [
     region: "Middle Upper Coast — Matagorda / Lavaca",
     locations: [
       { id:"sargent", name:"East Matagorda Bay / Sargent", shortName:"E. Matagorda", noaa:"8772985", lat:28.7683, lon:-95.6242, gauges:[{id:"08162500",name:"Colorado River at Bay City"}] },
-      { id:"palacios", name:"Matagorda Bay / Palacios", shortName:"Palacios", noaa:"8773037", lat:28.7072, lon:-96.2158, gauges:[{id:"08162500",name:"Colorado River at Bay City"},{id:"08164000",name:"Lavaca River nr Edna"}] },
-      { id:"port-lavaca", name:"Lavaca Bay / Port Lavaca", shortName:"Port Lavaca", noaa:"8773037", lat:28.6383, lon:-96.6272, gauges:[{id:"08164000",name:"Lavaca River nr Edna"}] },
-      { id:"port-oconnor", name:"Espiritu Santo Bay / Port O'Connor", shortName:"Port O'Connor", noaa:"8776604", lat:28.4619, lon:-96.3997, gauges:[{id:"08164000",name:"Lavaca River nr Edna"},{id:"08188500",name:"Guadalupe River at Tivoli"}] },
+      { id:"palacios", name:"Matagorda Bay / Palacios", shortName:"Palacios", noaa:"8773146", lat:28.7072, lon:-96.2158, gauges:[{id:"08162500",name:"Colorado River at Bay City"},{id:"08164000",name:"Lavaca River nr Edna"}] },
+      { id:"port-lavaca", name:"Lavaca Bay / Port Lavaca", shortName:"Port Lavaca", noaa:"8773259", lat:28.6383, lon:-96.6272, gauges:[{id:"08164000",name:"Lavaca River nr Edna"}] },
+      { id:"port-oconnor", name:"Espiritu Santo Bay / Port O'Connor", shortName:"Port O'Connor", noaa:"8773701", lat:28.4619, lon:-96.3997, gauges:[{id:"08164000",name:"Lavaca River nr Edna"},{id:"08188500",name:"Guadalupe River at Tivoli"}] },
     ],
   },
   {
     region: "Middle Coast — San Antonio / Aransas",
     locations: [
-      { id:"seadrift", name:"San Antonio Bay / Seadrift", shortName:"Seadrift", noaa:"8775241", lat:28.4083, lon:-96.7147, gauges:[{id:"08188500",name:"Guadalupe River at Tivoli"}] },
+      { id:"seadrift", name:"San Antonio Bay / Seadrift", shortName:"Seadrift", noaa:"8773037", lat:28.4083, lon:-96.7147, gauges:[{id:"08188500",name:"Guadalupe River at Tivoli"}] },
       { id:"rockport", name:"Aransas / Copano Bay / Rockport", shortName:"Rockport", noaa:"8774770", lat:28.0211, lon:-97.0472, gauges:[{id:"08188500",name:"Guadalupe River"},{id:"08189500",name:"Mission River at Refugio"}] },
       { id:"aransas-pass", name:"Aransas Pass / Port Aransas", shortName:"Port Aransas", noaa:"8775792", lat:27.8400, lon:-97.0611, gauges:[{id:"08189500",name:"Mission River"},{id:"08190000",name:"Aransas River at Skidmore"}] },
     ],
@@ -86,14 +86,14 @@ const REGIONS = [
   {
     region: "Corpus Christi Area",
     locations: [
-      { id:"corpus-christi", name:"Corpus Christi Bay", shortName:"Corpus Christi", noaa:"8775870", lat:27.8006, lon:-97.0647, gauges:[{id:"08211500",name:"Nueces River at Calallen"}] },
+      { id:"corpus-christi", name:"Corpus Christi Bay", shortName:"Corpus Christi", noaa:"8775296", lat:27.8006, lon:-97.0647, gauges:[{id:"08211500",name:"Nueces River at Calallen"}] },
       { id:"baffin-bay", name:"Baffin Bay / Land Cut", shortName:"Baffin Bay", noaa:"8775870", lat:27.2833, lon:-97.3833, gauges:[{id:"08211500",name:"Nueces River at Calallen"}] },
     ],
   },
   {
     region: "Lower Coast — Laguna Madre",
     locations: [
-      { id:"upper-laguna", name:"Upper Laguna Madre / Port Mansfield", shortName:"Port Mansfield", noaa:"8778490", lat:26.5583, lon:-97.4267, gauges:[{id:"08470400",name:"Arroyo Colorado at Harlingen"}] },
+      { id:"upper-laguna", name:"Upper Laguna Madre / Port Mansfield", shortName:"Port Mansfield", noaa:"8779770", lat:26.5583, lon:-97.4267, gauges:[{id:"08470400",name:"Arroyo Colorado at Harlingen"}] },
       { id:"lower-laguna", name:"Lower Laguna Madre / South Padre", shortName:"South Padre", noaa:"8779770", lat:26.0667, lon:-97.1667, gauges:[{id:"08470400",name:"Arroyo Colorado at Harlingen"}] },
       { id:"port-isabel", name:"Brazos Santiago Pass / Port Isabel", shortName:"Port Isabel", noaa:"8779770", lat:26.0667, lon:-97.2167, gauges:[{id:"08470400",name:"Arroyo Colorado at Harlingen"}] },
     ],
@@ -212,7 +212,8 @@ const MOON_EMOJIS = ["🌑","🌒","🌓","🌔","🌕","🌖","🌗","🌘"];
 const fmtDate = d => { if(!d) return ""; const dt = new Date(d+"T12:00:00"); return dt.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}); };
 const isoToYMD = s => s.replace(/-/g,"");
 const addDays = (s,n) => { const d = new Date(s+"T12:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
-const todayISO = () => new Date().toISOString().slice(0,10);
+// Texas calendar date (not UTC, which flips to tomorrow at 6 PM Central)
+const todayISO = () => texasISO();
 const avg = arr => { const v=(arr||[]).filter(x=>x!=null&&!isNaN(x)); return v.length?v.reduce((a,b)=>a+b,0)/v.length:null; };
 const sum = arr => (arr||[]).filter(x=>x!=null&&!isNaN(x)).reduce((a,b)=>a+b,0);
 const trendVal = arr => { const v=(arr||[]).filter(x=>x!=null); if(v.length<2) return 0; const h=Math.ceil(v.length/2); const a=avg(v.slice(0,h)), b=avg(v.slice(-h)); return b-a; };

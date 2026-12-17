@@ -1,5 +1,5 @@
 // ─── FIRST-OPEN SETUP ─────────────────────────────────────────────────────────
-// Replaces the <script> that build_html.py put in the page head. Runs before
+// Replaces the <script> the old Python build put in the page head. Runs before
 // the app reads localStorage (imported first in main.jsx).
 //
 // Public build = Max's "ForBuddy" version: no journal entries, Baffin Bay with
@@ -7,7 +7,7 @@
 // never deletes a journal: on a hosted site a version bump would otherwise wipe
 // everyone's entries.
 //
-// Max's own entries (SEED_ENTRIES in build_html.py) are personal data and are
+// Max's own entries (from the old Python build) are personal data and are
 // deliberately not in this repo. To load them on a device, use
 // Settings → Choose Backup File… with an export from Max's current copy.
 

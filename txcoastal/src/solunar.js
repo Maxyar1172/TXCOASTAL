@@ -267,7 +267,7 @@ export function getSolunarHourly(dateStr) {
 }
 
 // ── Public: centre hours (0–24) of the two majors, for the Prime Windows
-// calendar (replaces the old estimate in AppCode's getSolunarMajorHours).
+// calendar (replaces the old estimate in the original getSolunarMajorHours).
 export function getSolunarMajorHours(dateStr) {
   const mid = localMidnight(dateStr);
   const ev = eventsAround(dateStr);
