@@ -395,8 +395,16 @@ async function fetchSalinity(station, start, end) {
 // Fetch Open-Meteo Marine API for sea surface temperature (°F), daily
 // Uses single endpoint that serves both historical reanalysis and forecast dates.
 async function fetchOpenMeteoMarine(lat, lon, start, end) {
-  const url=`https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&daily=sea_surface_temperature&start_date=${start}&end_date=${end}&timezone=America%2FChicago&temperature_unit=fahrenheit`;
-  try { const r=await fetch(url); const j=await r.json(); return j?.daily||null; } catch(e) { return null; }
+  // Open-Meteo only offers SST hourly (daily=sea_surface_temperature returns HTTP 400), so average per day.
+  const url=`https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=sea_surface_temperature&start_date=${start}&end_date=${end}&timezone=America%2FChicago&temperature_unit=fahrenheit`;
+  try {
+    const r=await fetch(url); const j=await r.json();
+    const h=j?.hourly; if(!h?.time) return null;
+    const sums={};
+    h.time.forEach((t,i)=>{ const v=h.sea_surface_temperature[i]; if(v==null) return; const d=t.slice(0,10); (sums[d]=sums[d]||[0,0]); sums[d][0]+=v; sums[d][1]++; });
+    const time=Object.keys(sums).sort();
+    return { time, sea_surface_temperature: time.map(d=>sums[d][0]/sums[d][1]) };
+  } catch(e) { return null; }
 }
 
 async function fetchUSGS(gaugeId, start, end) {
@@ -1040,7 +1048,22 @@ async function fetchMoonTideDays(location, daysAhead=60) {
 
 // ─── PERSISTENCE ──────────────────────────────────────────────────────────────
 const loadJournal=()=>{ try{return JSON.parse(localStorage.getItem("txfish_journal")||"[]")}catch(e){return []} };
-const saveJournal=entries=>{ try{ const prev=localStorage.getItem("txfish_journal"); if(prev&&prev!=="[]") localStorage.setItem("txfish_journal_backup",prev); localStorage.setItem("txfish_journal",JSON.stringify(entries)); }catch(e){} };
+// Keeps the previous journal as an auto-backup. If the browser's storage is too full for both,
+// the auto-backup is dropped first; if the journal itself can't be saved, the user is told.
+const saveJournal=entries=>{
+  try{
+    const prev=localStorage.getItem("txfish_journal");
+    if(prev&&prev!=="[]"){
+      try{ localStorage.setItem("txfish_journal_backup",prev); }
+      catch(e){ try{ localStorage.removeItem("txfish_journal_backup"); }catch(e2){} }
+    }
+    localStorage.setItem("txfish_journal",JSON.stringify(entries));
+    return true;
+  }catch(e){
+    alert("⚠️ Your journal could NOT be saved: this device's storage for the app is full.\n\nExport a backup now (Settings → Export Journal Backup) so nothing is lost.");
+    return false;
+  }
+};
 const recoverJournal=()=>{ try{const b=localStorage.getItem("txfish_journal_backup"); return b?JSON.parse(b):null;}catch(e){return null;} };
 const loadPrefs=()=>{ try{return JSON.parse(localStorage.getItem("txfish_prefs")||"{}")}catch(e){return {}} };
 const savePrefs=p=>{ try{localStorage.setItem("txfish_prefs",JSON.stringify(p))}catch(e){} };
@@ -1135,7 +1158,7 @@ const C = {
   accent:"#0ea5e9", teal:"#14b8a6", green:"#10b981",
   yellow:"#f59e0b", orange:"#f97316", red:"#ef4444",
   purple:"#c084fc", indigo:"#818cf8",
-  text:"#f0f9ff", textSec:"#94a3b8", textMut:"#475569",
+  text:"#f0f9ff", textSec:"#94a3b8", textMut:"#64748b",
 };
 
 const Card = ({children,style={}}) => (
@@ -1153,7 +1176,7 @@ const Badge = ({children,color=C.accent}) => (
 const StarRating = ({value,onChange}) => (
   <div style={{display:"flex",gap:3}}>
     {[1,2,3,4,5].map(s=>(
-      <span key={s} onClick={()=>onChange&&onChange(s)} style={{cursor:onChange?"pointer":"default",lineHeight:0,display:"inline-flex"}}>
+      <span key={s} onClick={()=>onChange&&onChange(s)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(()=>onChange&&onChange(s))();}}} aria-label={`${s} star${s>1?"s":""}`} style={{cursor:onChange?"pointer":"default",lineHeight:0,display:"inline-flex"}}>
         <Star size={16} fill={s<=value?C.yellow:"none"} style={{color:s<=value?C.yellow:C.textMut}}/>
       </span>
     ))}
@@ -1480,7 +1503,7 @@ function WeekTimeline({ days, events, compact=false, location=null, onDayClick=n
             >
               {/* Date */}
               <div style={{color:C.textMut,fontSize:9,marginBottom:2,whiteSpace:"nowrap"}}>
-                {dayLabel}{clickable&&<span style={{color:C.accent,fontSize:8,marginLeft:4}}>▸</span>}
+                {dayLabel}{clickable&&<span style={{color:C.accent,fontSize:9,marginLeft:4}}>▸</span>}
               </div>
 
               {/* Air temp */}
@@ -1557,15 +1580,15 @@ function WeekTimeline({ days, events, compact=false, location=null, onDayClick=n
 
               {/* Event tag */}
               {isFront&&d.nwsFront ? (
-                <div style={{color:C.accent,fontSize:8,fontWeight:800,textTransform:"uppercase",marginTop:2}}>
+                <div style={{color:C.accent,fontSize:9,fontWeight:800,textTransform:"uppercase",marginTop:2}}>
                   ❄️ NWS {d.nwsFront.type==="cold"?"COLD":d.nwsFront.type==="warm"?"WARM":""}FRONT
                 </div>
               ) : isFront ? (
-                <div style={{color:C.accent,fontSize:8,fontWeight:800,textTransform:"uppercase",marginTop:2}}>❄️ FRONT</div>
+                <div style={{color:C.accent,fontSize:9,fontWeight:800,textTransform:"uppercase",marginTop:2}}>❄️ FRONT</div>
               ) : null}
-              {d.nwsFront&&!isFront&&<div style={{color:C.accent,fontSize:8,fontWeight:800,textTransform:"uppercase",marginTop:2}}>❄️ NWS FRONT</div>}
-              {isRain&&!isFront&&<div style={{color:C.indigo,fontSize:8,fontWeight:800,textTransform:"uppercase",marginTop:2}}>🌧️ RAIN</div>}
-              {isWarm&&!isFront&&<div style={{color:C.orange,fontSize:8,fontWeight:800,textTransform:"uppercase",marginTop:2}}>🌡️ WARMING</div>}
+              {d.nwsFront&&!isFront&&<div style={{color:C.accent,fontSize:9,fontWeight:800,textTransform:"uppercase",marginTop:2}}>❄️ NWS FRONT</div>}
+              {isRain&&!isFront&&<div style={{color:C.indigo,fontSize:9,fontWeight:800,textTransform:"uppercase",marginTop:2}}>🌧️ RAIN</div>}
+              {isWarm&&!isFront&&<div style={{color:C.orange,fontSize:9,fontWeight:800,textTransform:"uppercase",marginTop:2}}>🌡️ WARMING</div>}
             </div>
           );
         })}
@@ -1930,7 +1953,7 @@ function PatternMatcher({location,journalEntries,weights,setWeights}) {
               const ev=m.seq?.events||{};
               return (
                 <Card key={m.startDate} style={{border:`1px solid ${sc}44`}}>
-                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",cursor:"pointer"}} onClick={()=>setExpandedIdx(exp?null:i)}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",cursor:"pointer"}} onClick={()=>setExpandedIdx(exp?null:i)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(()=>setExpandedIdx(exp?null:i))();}}}>
                     <div style={{display:"flex",alignItems:"flex-start",gap:12,flex:1}}>
                       {/* Score badge */}
                       <div style={{width:54,height:54,borderRadius:10,background:sc+"22",border:`2px solid ${sc}`,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",flexShrink:0}}>
@@ -2314,6 +2337,7 @@ function BitePatternAnalysis({entries}) {
 }
 
 function Journal({entries,onAdd,onEdit,onDelete}) {
+  const [showCount,setShowCount]=useState(100); // render in pages so big journals open fast
   const [showForm,setShowForm]=useState(false);
   const [editEntry,setEditEntry]=useState(null);
   const [search,setSearch]=useState("");
@@ -2383,12 +2407,12 @@ function Journal({entries,onAdd,onEdit,onDelete}) {
         <div style={{color:C.textSec}}>{entries.length===0?"No entries yet. Log your first trip!":"No entries match your filters."}</div>
       </Card>}
 
-      {filtered.map(e=>{
+      {filtered.slice(0,showCount).map(e=>{
         const exp=expandedId===e.id;
         const locName=LOCATION_MAP[e.locationId]?.shortName||e.locationId||"";
         return (
           <Card key={e.id}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",cursor:"pointer"}} onClick={()=>setExpandedId(exp?null:e.id)}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",cursor:"pointer"}} onClick={()=>setExpandedId(exp?null:e.id)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(()=>setExpandedId(exp?null:e.id))();}}}>
               <div style={{flex:1}}>
                 <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:4,flexWrap:"wrap"}}>
                   <span style={{color:C.text,fontWeight:800,fontSize:16}}>{fmtDate(e.date)}</span>
@@ -2486,6 +2510,11 @@ function Journal({entries,onAdd,onEdit,onDelete}) {
           </Card>
         );
       })}
+      {filtered.length>showCount&&(
+        <button onClick={()=>setShowCount(c=>c+100)} style={{...btnStyle(C.accent),alignSelf:"center"}}>
+          Show more ({filtered.length-showCount} older trips)
+        </button>
+      )}
     </div>
   );
 }
@@ -2601,7 +2630,7 @@ function PeakConditionsCalendar({location, journalEntries, weights}) {
                 <div style={{display:'flex',alignItems:'center',gap:7,marginTop:1}}>
                   <div style={{width:42,height:42,borderRadius:8,background:sc+'28',border:`2px solid ${sc}`,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',flexShrink:0}}>
                     <div style={{color:sc,fontSize:16,fontWeight:800,lineHeight:1}}>{s}</div>
-                    <div style={{color:sc,fontSize:7,textTransform:'uppercase',lineHeight:1.2}}>score</div>
+                    <div style={{color:sc,fontSize:9,textTransform:'uppercase',lineHeight:1.2}}>score</div>
                   </div>
                   <div>
                     <div style={{color:sc,fontSize:11,fontWeight:700}}>{scoreLabel(s)}</div>
@@ -2805,7 +2834,7 @@ function MoonTideCalendar({location}) {
                 >
                   <div style={{color:numColor,fontSize:11,fontWeight:isToday||data.isPrime?800:400,lineHeight:1.3}}>{dayNum}</div>
                   <div style={{fontSize:icon?14:10,lineHeight:1}}>{icon||data.moon?.emoji}</div>
-                  {data.isPrime&&<div style={{color:C.yellow,fontSize:7,fontWeight:800,letterSpacing:'0.04em',lineHeight:1.1}}>PRIME</div>}
+                  {data.isPrime&&<div style={{color:C.yellow,fontSize:9,fontWeight:800,letterSpacing:'0.04em',lineHeight:1.1}}>PRIME</div>}
                 </div>
               );
             })}
@@ -2915,7 +2944,7 @@ function ForecastPatternMatch({location, journalEntries, weights}) {
                   {d.airTemp!=null&&<div style={{color:C.yellow,fontSize:10}}>{Math.round(d.airTemp)}°F</div>}
                   {d.baroPressure!=null&&<div style={{color:C.textMut,fontSize:9}}>{Math.round(d.baroPressure)} mb</div>}
                   <div style={{fontSize:12,marginTop:2}}>{isRain?"🌧️":isFront?"❄️":d.moon?.emoji||""}</div>
-                  {d.nwsFront&&<div style={{color:C.accent,fontSize:8,fontWeight:800,marginTop:1}}>NWS ❄️</div>}
+                  {d.nwsFront&&<div style={{color:C.accent,fontSize:9,fontWeight:800,marginTop:1}}>NWS ❄️</div>}
                 </div>
               );
             })}
@@ -2995,11 +3024,11 @@ function ForecastPatternMatch({location, journalEntries, weights}) {
               const ev=m.seq?.events||{};
               return (
                 <div key={m.startDate} style={{background:C.bg,borderRadius:10,border:`1px solid ${sc}44`,overflow:"hidden"}}>
-                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",padding:"12px 14px",cursor:"pointer"}} onClick={()=>setExpandedIdx(exp?null:i)}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",padding:"12px 14px",cursor:"pointer"}} onClick={()=>setExpandedIdx(exp?null:i)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(()=>setExpandedIdx(exp?null:i))();}}}>
                     <div style={{display:"flex",gap:12,alignItems:"flex-start",flex:1}}>
                       <div style={{width:48,height:48,borderRadius:8,background:sc+"22",border:`2px solid ${sc}`,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",flexShrink:0}}>
                         <div style={{color:sc,fontSize:17,fontWeight:800,lineHeight:1}}>{m.score}</div>
-                        <div style={{color:sc,fontSize:8,textTransform:"uppercase"}}>match</div>
+                        <div style={{color:sc,fontSize:9,textTransform:"uppercase"}}>match</div>
                       </div>
                       <div style={{flex:1}}>
                         <div style={{color:C.text,fontWeight:700,fontSize:14}}>{fmtDate(m.startDate)} — {fmtDate(m.endDate)}</div>
@@ -3093,11 +3122,13 @@ function SettingsPanel({location,setLocation,onRecover}) {
     catch(e){ alert(e.message); return false; }
     const current=loadJournal();
     const n=parsed.entries.length;
+    if(n===0){ alert("That backup has no journal entries, so nothing was changed."); return false; }
     if(current.length>0){
       const ok=window.confirm(`Replace your ${current.length} current ${current.length===1?"entry":"entries"} with ${n} ${n===1?"entry":"entries"} from ${source}?\n\nYour current entries will be kept as the auto-backup, so you can undo this from Settings.`);
       if(!ok) return false;
     }
     onRecover(parsed.entries);
+    if(loadJournal().length!==n) return false; // save failed; saveJournal already told the user
     // The journal now matches a backup that exists, so don't flip back to "Never backed up"
     const backedUpAt=parsed.exportedAt||fileTime;
     if(backedUpAt) saveLastExported(backedUpAt);
@@ -4085,7 +4116,7 @@ function App() {
             </div>
           </div>
           {location&&<div style={{background:C.accent+"18",border:`1px solid ${C.accent}33`,borderRadius:8,padding:"4px 10px",textAlign:"right"}}>
-            <div style={{color:C.textMut,fontSize:8,textTransform:"uppercase"}}>Bay</div>
+            <div style={{color:C.textMut,fontSize:9,textTransform:"uppercase"}}>Bay</div>
             <div style={{color:C.accent,fontSize:11,fontWeight:700}}>{location.shortName}</div>
           </div>}
         </div>
@@ -4128,7 +4159,7 @@ function App() {
   return (
     <div style={{minHeight:"100vh",background:C.bg,display:"flex",fontFamily:"'Segoe UI',system-ui,sans-serif",color:C.text}}>
       <div style={{width:sidebarOpen?220:60,background:"#07101f",borderRight:`1px solid ${C.border}`,display:"flex",flexDirection:"column",padding:sidebarOpen?"20px 12px":"20px 8px",transition:"width 0.2s",flexShrink:0,gap:4,position:"sticky",top:0,height:"100vh",overflowY:"auto",boxSizing:"border-box"}}>
-        <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:20,cursor:"pointer",padding:"4px 4px"}} onClick={()=>setSidebarOpen(!sidebarOpen)}>
+        <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:20,cursor:"pointer",padding:"4px 4px"}} onClick={()=>setSidebarOpen(!sidebarOpen)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(()=>setSidebarOpen(!sidebarOpen))();}}} aria-label={sidebarOpen?"Collapse sidebar":"Expand sidebar"}>
           <Fish size={24} style={{color:C.teal,flexShrink:0}}/>
           {sidebarOpen&&<div><div style={{color:C.text,fontWeight:800,fontSize:14,lineHeight:1}}>TX Coastal</div><div style={{color:C.textMut,fontSize:9,textTransform:"uppercase",letterSpacing:"0.07em"}}>Fishing Intel</div></div>}
         </div>

@@ -12,6 +12,10 @@
 //
 // The public functions keep the exact names and return shapes of the old ones,
 // so every existing call site works unchanged.
+//
+// All clock times are Texas (Central) time, whatever time zone the phone is in,
+// so they line up with NOAA tide times (station local time). Hours are wall-clock
+// hours, so they stay right on the two daylight-saving change days.
 
 const rad = Math.PI / 180;
 const dayMs = 86400000;
@@ -92,7 +96,49 @@ function findEvents(startMs, endMs, lat, lon) {
   return out;
 }
 
-const localMidnight = (dateStr) => new Date(dateStr + "T00:00:00").getTime();
+// ── Texas (Central) wall-clock helpers ──────────────────────────────────────
+export const TEXAS_TZ = "America/Chicago";
+const fmtParts = new Intl.DateTimeFormat("en-US", {
+  timeZone: TEXAS_TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+function texasParts(ms) {
+  const o = {};
+  for (const p of fmtParts.formatToParts(new Date(ms))) o[p.type] = p.value;
+  return { y: +o.year, mo: +o.month, d: +o.day, h: +o.hour % 24, mi: +o.minute, s: +o.second };
+}
+// "YYYY-MM-DD" of an instant, in Texas
+export function texasISO(ms = Date.now()) {
+  const p = texasParts(ms);
+  return `${p.y}-${String(p.mo).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+}
+// Decimal wall-clock hour (0–24) of an instant, in Texas
+export function texasHour(ms = Date.now()) {
+  const p = texasParts(ms);
+  return p.h + p.mi / 60 + p.s / 3600;
+}
+// Instant for a Texas wall-clock date + time
+export function texasTime(dateStr, h = 0, m = 0) {
+  const [Y, M, D] = dateStr.split("-").map(Number);
+  const want = Date.UTC(Y, M - 1, D, h, m);
+  let ms = want;
+  for (let i = 0; i < 3; i++) {
+    const p = texasParts(ms);
+    const seen = Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi);
+    ms += want - seen;
+  }
+  return ms;
+}
+const dayIndex = (iso) => Date.UTC(...iso.split("-").map((x, i) => (i === 1 ? +x - 1 : +x))) / dayMs;
+// Wall-clock hour of an instant relative to dateStr's midnight (can be <0 or >24)
+function wallHr(ms, dateStr) {
+  return texasHour(ms) + 24 * (dayIndex(texasISO(ms)) - dayIndex(dateStr));
+}
+export const isTexasTimeZone = () => {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone === TEXAS_TZ; } catch (e) { return true; }
+};
+
+const localMidnight = (dateStr) => texasTime(dateStr, 0, 0);
 
 // Events from the day before to the day after, cached per date+location.
 const cache = new Map();
@@ -119,18 +165,13 @@ function eventsOnDate(dateStr) {
   return res;
 }
 
-function isoLocal(ms) {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+const isoLocal = (ms) => texasISO(ms);
 
-const minOfDay = (ms, dateStr) => (ms - localMidnight(dateStr)) / 60000;
+const minOfDay = (ms, dateStr) => wallHr(ms, dateStr) * 60;
 
 function toTime(ms) {
   if (ms == null) return "—";
-  const d = new Date(ms);
-  const h = d.getHours();
-  const m = d.getMinutes();
+  const { h, mi: m } = texasParts(ms);
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 }
 
@@ -181,9 +222,7 @@ const PERIODS = {
 export function getSolunarPeriodAtTime(dateStr, timeStr) {
   if (!dateStr || !timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return null;
   const [h, m] = timeStr.split(":").map(Number);
-  const tgt = new Date(dateStr + "T00:00:00");
-  tgt.setHours(h, m, 0, 0);
-  const t = tgt.getTime();
+  const t = texasTime(dateStr, h, m);
   const ev = eventsAround(dateStr);
   const center = (ms) => Math.round(minOfDay(ms, dateStr));
 
@@ -209,12 +248,11 @@ export function getSolunarPeriodAtTime(dateStr, timeStr) {
 // boost near new/full moon.
 export function getSolunarHourly(dateStr) {
   const ev = eventsAround(dateStr);
-  const mid = localMidnight(dateStr);
   const age = moonAge(dateStr);
   const phaseBoost = age < 3 || age > 26.5 || (age > 12.5 && age < 17) ? 1 : 0.85;
   const out = [];
   for (let hr = 0; hr < 24; hr++) {
-    const t = mid + hr * 3600000 + 1800000; // middle of the hour
+    const t = texasTime(dateStr, hr, 30); // middle of the hour, wall clock
     let s = 0;
     for (const e of ev) {
       const p = PERIODS[e.kind];
@@ -239,7 +277,7 @@ export function getSolunarMajorHours(dateStr) {
     const list = ev.filter((e) => e.kind === kind);
     const on = list.find((e) => isoLocal(e.ms) === dateStr);
     const e = on || list.reduce((b, c) => (!b || Math.abs(c.ms - noon) < Math.abs(b.ms - noon) ? c : b), null);
-    return e ? ((((e.ms - mid) / 3600000) % 24) + 24) % 24 : null;
+    return e ? ((wallHr(e.ms, dateStr) % 24) + 24) % 24 : null;
   };
   return [pick("overhead"), pick("underfoot")].filter((h) => h != null);
 }
@@ -247,16 +285,20 @@ export function getSolunarMajorHours(dateStr) {
 // ── Public: solunar periods touching a date, as hour ranges (can run past
 // 0 or 24 at the edges). [{type:'major'|'minor', label, start, end, center}]
 export function getSolunarWindows(dateStr) {
-  const mid = localMidnight(dateStr);
   const out = [];
   for (const e of eventsAround(dateStr)) {
     const p = PERIODS[e.kind];
-    const c = (e.ms - mid) / 3600000;
+    const c = wallHr(e.ms, dateStr);
     const half = p.half / 60;
     if (c + half < 0 || c - half > 24) continue;
     out.push({ type: p.type, label: p.label.replace(" period", ""), start: c - half, end: c + half, center: c });
   }
   return out.sort((a, b) => a.start - b.start);
+}
+
+function isoNextDay(dateStr) {
+  const d = new Date(dayIndex(dateStr) * dayMs + dayMs);
+  return d.toISOString().slice(0, 10);
 }
 
 // ── Sun: sunrise / sunset hours (local, decimal) for the selected bay.
@@ -273,14 +315,15 @@ function sunAltitude(ms, lat, lon) {
 }
 export function getSunTimes(dateStr) {
   const mid = localMidnight(dateStr);
+  const end = texasTime(isoNextDay(dateStr), 0, 0);
   const h0 = -0.833 * rad;
   let rise = null, set = null;
   let prev = sunAltitude(mid, LAT, LON) - h0;
-  for (let t = mid + STEP; t <= mid + dayMs; t += STEP) {
+  for (let t = mid + STEP; t <= end; t += STEP) {
     const cur = sunAltitude(t, LAT, LON) - h0;
     const at = t - STEP + (STEP * -prev) / (cur - prev);
-    if (prev < 0 && cur >= 0 && rise == null) rise = (at - mid) / 3600000;
-    if (prev >= 0 && cur < 0 && set == null) set = (at - mid) / 3600000;
+    if (prev < 0 && cur >= 0 && rise == null) rise = wallHr(at, dateStr);
+    if (prev >= 0 && cur < 0 && set == null) set = wallHr(at, dateStr);
     prev = cur;
   }
   return { sunrise: rise, sunset: set };

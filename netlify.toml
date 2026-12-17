@@ -1,0 +1,23 @@
+# Netlify: the app lives in txcoastal/. Build there and publish its dist/ folder.
+[build]
+  base = "txcoastal"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# The service worker and page must never be cached by the browser or CDN,
+# or users won't get the "Update available" prompt for new versions.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

@@ -4,6 +4,18 @@ import { VitePWA } from "vite-plugin-pwa";
 
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries in their own files: they rarely change, so after an app
+        // update phones only re-download the (smaller) app file.
+        manualChunks(id) {
+          if (id.includes("node_modules/recharts") || id.includes("node_modules/d3-") || id.includes("node_modules/victory-vendor")) return "charts";
+          if (id.includes("node_modules/react") || id.includes("node_modules/scheduler")) return "react";
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
