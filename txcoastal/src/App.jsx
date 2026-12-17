@@ -820,7 +820,7 @@ async function findPatternMatches(location, targetSeq, yearsBack, weights, onPro
 
 async function fetchNWSForecastText(lat, lon) {
   try {
-    const hdr = { 'User-Agent': 'TXCoastalFishing/1.0' };
+    const hdr = { 'User-Agent': 'TXCoastalFishing/1.0 (txfish@sleeperagents.org)' };
     // Step 1: resolve the grid point → get forecast URL for local NWS office
     const ptRes = await fetch(`https://api.weather.gov/points/${lat},${lon}`, { headers: hdr });
     if(!ptRes.ok) return null;

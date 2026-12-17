@@ -1501,7 +1501,7 @@ async function fetchNWSForecastText(lat, lon) {
   try {
     var _ptj$properties, _ptj$properties2, _fcj$properties;
     const hdr = {
-      'User-Agent': 'TXCoastalFishing/1.0'
+      'User-Agent': 'TXCoastalFishing/1.0 (txfish@sleeperagents.org)'
     };
     // Step 1: resolve the grid point → get forecast URL for local NWS office
     const ptRes = await fetch(`https://api.weather.gov/points/${lat},${lon}`, {
