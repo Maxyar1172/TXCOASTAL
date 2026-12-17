@@ -1176,7 +1176,7 @@ const Badge = ({children,color=C.accent}) => (
 const StarRating = ({value,onChange}) => (
   <div style={{display:"flex",gap:3}}>
     {[1,2,3,4,5].map(s=>(
-      <span key={s} onClick={()=>onChange&&onChange(s)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(()=>onChange&&onChange(s))();}}} aria-label={`${s} star${s>1?"s":""}`} style={{cursor:onChange?"pointer":"default",lineHeight:0,display:"inline-flex"}}>
+      <span key={s} onClick={()=>onChange&&onChange(s)} role={onChange?"button":undefined} tabIndex={onChange?0:undefined} onKeyDown={onChange?(e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onChange(s);}}):undefined} aria-label={onChange?`${s} star${s>1?"s":""}`:undefined} style={{cursor:onChange?"pointer":"default",lineHeight:0,display:"inline-flex"}}>
         <Star size={16} fill={s<=value?C.yellow:"none"} style={{color:s<=value?C.yellow:C.textMut}}/>
       </span>
     ))}
@@ -2412,7 +2412,7 @@ function Journal({entries,onAdd,onEdit,onDelete}) {
         const locName=LOCATION_MAP[e.locationId]?.shortName||e.locationId||"";
         return (
           <Card key={e.id}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",cursor:"pointer"}} onClick={()=>setExpandedId(exp?null:e.id)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(()=>setExpandedId(exp?null:e.id))();}}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",cursor:"pointer"}} onClick={()=>setExpandedId(exp?null:e.id)} role="button" tabIndex={0} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setExpandedId(exp?null:e.id);}}}>
               <div style={{flex:1}}>
                 <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:4,flexWrap:"wrap"}}>
                   <span style={{color:C.text,fontWeight:800,fontSize:16}}>{fmtDate(e.date)}</span>
