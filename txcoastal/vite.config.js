@@ -2,10 +2,6 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-// Live data the app fetches (NOAA tides, Open-Meteo, NWS, USGS).
-// Network-first: always try for fresh data, fall back to the last cached copy
-// when offline. Written as a regex because it's copied into the service worker.
-const API_URLS = /^https:\/\/(api\.tidesandcurrents\.noaa\.gov|(api|archive-api|marine-api)\.open-meteo\.com|api\.weather\.gov|waterservices\.usgs\.gov)\//;
 
 export default defineConfig({
   plugins: [
@@ -30,18 +26,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,svg}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        runtimeCaching: [
-          {
-            urlPattern: API_URLS,
-            handler: "NetworkFirst",
-            options: {
-              cacheName: "api-data",
-              networkTimeoutSeconds: 8,
-              expiration: { maxEntries: 300, maxAgeSeconds: 7 * 24 * 3600 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        // Take control on first install so the app works offline after one visit.
+        // Live data (NOAA, Open-Meteo, NWS, USGS) is cached by src/offlineFetch.js.
+        clientsClaim: true,
       },
     }),
   ],

@@ -37,23 +37,42 @@ export const fmtHr = (h) => {
 };
 const shortHr = (h) => { const n = ((Math.round(h) % 24) + 24) % 24; return n === 0 ? "12a" : n === 12 ? "12p" : n < 12 ? `${n}a` : `${n - 12}p`; };
 
-// ── NOAA tide predictions, cached for the day ───────────────────────────────
-// Returns { curve: {date:[{hour,ft}]}, hilo: {date:[{type,hour,ft}]} } for 7 days from today.
+// ── NOAA tide predictions ────────────────────────────────────────────────────
+// Cached for the day in sessionStorage (brief), plus the last good copy in
+// localStorage so the card still works offline, even after the app was closed.
+// Returns { curve: {date:[{hour,ft}]}, hilo: {date:[{type,hour,ft}]}, fetched, stale }
 async function loadTides(station) {
   const start = todayISO();
-  const key = `txfish_tides_${station}_${start}`;
+  const dayKey = `txfish_tides_${station}_${start}`;
+  const lastKey = `txfish_tides_last_${station}`;
   try {
-    const hit = sessionStorage.getItem(key);
+    const hit = sessionStorage.getItem(dayKey);
     if (hit) return JSON.parse(hit);
   } catch (e) {}
+  const saved = () => {
+    try { const s = JSON.parse(localStorage.getItem(lastKey) || "null"); return s ? { ...s, stale: true } : null; } catch (e) { return null; }
+  };
   const end = addDays(start, 7); // 7 days + the following midnight
   const base = `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&application=txfish&station=${station}` +
     `&begin_date=${ymd(start)}&end_date=${ymd(end)}&datum=MLLW&time_zone=lst_ldt&units=english&format=json`;
-  const [curveRaw, hiloRaw] = await Promise.all([
-    fetch(base + "&interval=30").then((r) => r.json()),
-    fetch(base + "&interval=hilo").then((r) => r.json()),
-  ]);
-  if (!curveRaw?.predictions) throw new Error(curveRaw?.error?.message || "No tide predictions for this station");
+  let curveRaw, hiloRaw;
+  try {
+    [curveRaw, hiloRaw] = await Promise.all([
+      fetch(base + "&interval=30").then((r) => r.json()),
+      fetch(base + "&interval=hilo").then((r) => r.json()),
+    ]);
+  } catch (e) {
+    const s = saved();
+    if (s) return s;
+    const err = new Error(navigator.onLine === false ? "offline" : "network");
+    err.friendly = true;
+    throw err;
+  }
+  if (!curveRaw?.predictions) {
+    const s = saved();
+    if (s) return s;
+    throw new Error(curveRaw?.error?.message || "NOAA has no tide predictions for this station");
+  }
   const curve = {}, hilo = {};
   const put = (obj, date, v) => (obj[date] = obj[date] || []).push(v);
   const hourOf = (t) => +t.slice(11, 13) + +t.slice(14, 16) / 60;
@@ -65,7 +84,8 @@ async function loadTides(station) {
   }
   for (const p of hiloRaw?.predictions || []) put(hilo, p.t.slice(0, 10), { type: p.type, hour: hourOf(p.t), ft: +p.v });
   const out = { curve, hilo, station, fetched: new Date().toISOString() };
-  try { sessionStorage.setItem(key, JSON.stringify(out)); } catch (e) {}
+  try { sessionStorage.setItem(dayKey, JSON.stringify(out)); } catch (e) {}
+  try { localStorage.setItem(lastKey, JSON.stringify(out)); } catch (e) {}
   return out;
 }
 
@@ -268,8 +288,24 @@ export default function TideSolunarCard({ location }) {
       </div>
 
       {loading && <div style={{ color: C.textSec, fontSize: 13, padding: "30px 0", textAlign: "center" }}>Loading NOAA tide predictions…</div>}
-      {err && !loading && <div style={{ color: C.orange, fontSize: 13, padding: "10px 0" }}>Couldn't load tides: {err}. Solunar times below still work.</div>}
+      {err && !loading && (
+        <div style={{ color: C.orange, fontSize: 13, padding: "10px 0" }}>
+          {err === "offline"
+            ? "Tides unavailable offline. Open the app once with internet to save them. Solunar times below still work."
+            : err === "network"
+              ? "Couldn't reach NOAA for tides. Check your connection and reopen the tab. Solunar times below still work."
+              : `Couldn't load tides: ${err}. Solunar times below still work.`}
+        </div>
+      )}
+      {tides?.stale && !loading && (
+        <div style={{ color: C.yellow, fontSize: 12, marginBottom: 8 }}>
+          📴 Offline, showing tides saved {new Date(tides.fetched).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+        </div>
+      )}
 
+      {!loading && tides && curve.length === 0 && (
+        <div style={{ color: C.textSec, fontSize: 13, padding: "10px 0" }}>No saved tides for this day.</div>
+      )}
       {!loading && curve.length > 0 && (
         <>
           <div style={{ color: C.textSec, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>Tide (ft, MLLW) and bite score</div>
