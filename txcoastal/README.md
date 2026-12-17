@@ -12,6 +12,9 @@ Edit `../AppCode.jsx`, then `npm run port`. Once the move to Vite is final,
 edit `src/App.jsx` directly and drop the port step.
 
 - `src/solunar.js`: real moon overhead / underfoot / rise / set for the selected bay.
+- `src/TideSolunarCard.jsx`: Forecast tab card: NOAA tide curve (cached per day in
+  sessionStorage), 24-hour solunar timeline, hourly bite score and best windows.
+  Weights are `BITE_WEIGHTS` at the top of the file.
 - `src/UpdateBanner.jsx`: "Update available — tap to reload" after a new deploy.
 - `vite.config.js`: PWA manifest + offline cache (NOAA / weather data is network-first).
 

@@ -227,3 +227,61 @@ export function getSolunarHourly(dateStr) {
   }
   return out;
 }
+
+// ── Public: centre hours (0–24) of the two majors, for the Prime Windows
+// calendar (replaces the old estimate in AppCode's getSolunarMajorHours).
+export function getSolunarMajorHours(dateStr) {
+  const mid = localMidnight(dateStr);
+  const ev = eventsAround(dateStr);
+  const pick = (kind) => {
+    // that date's event, else the nearest one to that day's noon
+    const noon = mid + dayMs / 2;
+    const list = ev.filter((e) => e.kind === kind);
+    const on = list.find((e) => isoLocal(e.ms) === dateStr);
+    const e = on || list.reduce((b, c) => (!b || Math.abs(c.ms - noon) < Math.abs(b.ms - noon) ? c : b), null);
+    return e ? ((((e.ms - mid) / 3600000) % 24) + 24) % 24 : null;
+  };
+  return [pick("overhead"), pick("underfoot")].filter((h) => h != null);
+}
+
+// ── Public: solunar periods touching a date, as hour ranges (can run past
+// 0 or 24 at the edges). [{type:'major'|'minor', label, start, end, center}]
+export function getSolunarWindows(dateStr) {
+  const mid = localMidnight(dateStr);
+  const out = [];
+  for (const e of eventsAround(dateStr)) {
+    const p = PERIODS[e.kind];
+    const c = (e.ms - mid) / 3600000;
+    const half = p.half / 60;
+    if (c + half < 0 || c - half > 24) continue;
+    out.push({ type: p.type, label: p.label.replace(" period", ""), start: c - half, end: c + half, center: c });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+// ── Sun: sunrise / sunset hours (local, decimal) for the selected bay.
+function sunAltitude(ms, lat, lon) {
+  const d = toDays(ms);
+  const M = rad * (357.5291 + 0.98560028 * d);
+  const C = rad * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
+  const L = M + C + rad * 102.9372 + Math.PI;
+  const dec = Math.asin(Math.sin(OBLIQUITY) * Math.sin(L));
+  const ra = Math.atan2(Math.sin(L) * Math.cos(OBLIQUITY), Math.cos(L));
+  const H = rad * (280.16 + 360.9856235 * d) - rad * -lon - ra;
+  const phi = rad * lat;
+  return Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+}
+export function getSunTimes(dateStr) {
+  const mid = localMidnight(dateStr);
+  const h0 = -0.833 * rad;
+  let rise = null, set = null;
+  let prev = sunAltitude(mid, LAT, LON) - h0;
+  for (let t = mid + STEP; t <= mid + dayMs; t += STEP) {
+    const cur = sunAltitude(t, LAT, LON) - h0;
+    const at = t - STEP + (STEP * -prev) / (cur - prev);
+    if (prev < 0 && cur >= 0 && rise == null) rise = (at - mid) / 3600000;
+    if (prev >= 0 && cur < 0 && set == null) set = (at - mid) / 3600000;
+    prev = cur;
+  }
+  return { sunrise: rise, sunset: set };
+}

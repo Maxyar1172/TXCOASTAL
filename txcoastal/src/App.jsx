@@ -1,4 +1,5 @@
-import { getSolunarTimes, getSolunarPeriodAtTime, setSolunarLocation } from "./solunar.js";
+import { getSolunarTimes, getSolunarPeriodAtTime, getSolunarMajorHours, setSolunarLocation } from "./solunar.js";
+import TideSolunarCard from "./TideSolunarCard.jsx";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   LineChart, Line, AreaChart, Area,
@@ -907,12 +908,7 @@ function getSunriseHour(lat, lon, dateStr) {
 }
 
 // Return the two major solunar period center times (in decimal hours, 0-24)
-function getSolunarMajorHours(dateStr) {
-  const {age} = getMoonInfo(dateStr);
-  const transitMin = (12.5*60 + age*50) % (24*60);
-  const antiTransitMin = (transitMin + 12.4*60) % (24*60);
-  return [transitMin/60, antiTransitMin/60];
-}
+/* getSolunarMajorHours: now in src/solunar.js */
 
 // Is the tide rising (incoming) at a given hour of day?
 // Returns true/false/null (null = no tide data)
@@ -3074,6 +3070,8 @@ function ForecastTab({location, journalEntries, weights}) {
           Match this week's forecast against historical patterns, find your best upcoming days, and surface prime solunar windows weeks in advance.
         </p>
       </div>
+      {/* Tide curve, solunar timeline and bite window (brief 3.4/3.5). Lives in txcoastal/src/TideSolunarCard.jsx */}
+      <TideSolunarCard location={location}/>
       <ForecastPatternMatch location={location} journalEntries={journalEntries} weights={weights}/>
       <PeakConditionsCalendar location={location} journalEntries={journalEntries} weights={weights}/>
       <MoonTideCalendar location={location}/>

@@ -6,7 +6,9 @@
 //
 // What it changes (nothing else is touched):
 //   1. `const {...} = React;` / `= Recharts;` globals  →  ES imports
-//   2. getSolunarTimes / getSolunarPeriodAtTime        →  imported from ./solunar.js (real moon times)
+//   2. getSolunarTimes / getSolunarPeriodAtTime /
+//      getSolunarMajorHours                           →  imported from ./solunar.js (real moon times)
+//      TideSolunarCard (Forecast tab)                 →  imported from ./TideSolunarCard.jsx
 //   3. Tells solunar.js which bay is selected
 //   4. ReactDOM.createRoot(...) at the bottom          →  `export default App` (main.jsx mounts it)
 import fs from "node:fs";
@@ -47,8 +49,10 @@ function removeFunction(name) {
 }
 removeFunction("getSolunarTimes");
 removeFunction("getSolunarPeriodAtTime");
+removeFunction("getSolunarMajorHours"); // Prime Windows calendar uses real transits too
 code =
-  `import { getSolunarTimes, getSolunarPeriodAtTime, setSolunarLocation } from "./solunar.js";\n` + code;
+  `import { getSolunarTimes, getSolunarPeriodAtTime, getSolunarMajorHours, setSolunarLocation } from "./solunar.js";\n` +
+  `import TideSolunarCard from "./TideSolunarCard.jsx";\n` + code;
 
 // 3. Keep solunar.js pointed at the selected bay
 const locLine = code.match(/^(\s*)const \[location, *setLocation\] *= *useState\([^\n]*\n/m);

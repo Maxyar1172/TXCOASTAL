@@ -3106,6 +3106,8 @@ function ForecastTab({location, journalEntries, weights}) {
           Match this week's forecast against historical patterns, find your best upcoming days, and surface prime solunar windows weeks in advance.
         </p>
       </div>
+      {/* Tide curve, solunar timeline and bite window (brief 3.4/3.5). Lives in txcoastal/src/TideSolunarCard.jsx */}
+      <TideSolunarCard location={location}/>
       <ForecastPatternMatch location={location} journalEntries={journalEntries} weights={weights}/>
       <PeakConditionsCalendar location={location} journalEntries={journalEntries} weights={weights}/>
       <MoonTideCalendar location={location}/>
