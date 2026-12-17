@@ -1,3 +1,4 @@
+import "./seed.js"; // must run before App reads localStorage
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.jsx";

@@ -6,3 +6,7 @@ dev-dist/
 TXCoastalFishing.html
 # Docs / handoff files
 *.docx
+# Max's handoff zip/folder and build_html.py (its SEED_ENTRIES are his personal journal)
+TXCoastal_ForAvinash/
+TXCoastal_ForAvinash.zip
+build_html.py

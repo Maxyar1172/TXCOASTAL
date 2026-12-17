@@ -15,7 +15,7 @@ export default defineConfig({
       includeAssets: ["icons/apple-touch-icon.png", "icons/favicon.png"],
       manifest: {
         name: "TX Coastal Fishing",
-        short_name: "TX Fishing",
+        short_name: "TX Coastal",
         description: "Fishing journal, forecast and solunar tables for the Texas coast",
         theme_color: "#0a1628",
         background_color: "#0a1628",

@@ -3,17 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>TX Coastal Fishing</title>
+    <title>TX Coastal Fishing — Pattern Matcher</title>
     <meta name="theme-color" content="#0a1628" />
     <!-- iPhone Add to Home Screen -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="TX Fishing" />
+    <meta name="apple-mobile-web-app-title" content="TX Coastal" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="/icons/favicon.png" />
     <style>
-      html, body { margin: 0; background: #0a1628; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { background: #0a1628; color: #e0e8f0; font-family: 'Segoe UI', sans-serif; min-height: 100vh; -webkit-text-size-adjust: 100%; }
+      #root { min-height: 100vh; }
+      /* iOS scroll fix */
+      html { height: -webkit-fill-available; }
+      body { min-height: -webkit-fill-available; }
+      /* Prevent callout on long-press */
+      button, a { -webkit-touch-callout: none; }
+      /* Smooth scrolling everywhere */
+      * { -webkit-overflow-scrolling: touch; }
+      /* Hide scrollbars on mobile for cleaner look */
+      @media (max-width: 700px) {
+        ::-webkit-scrollbar { display: none; }
+        * { scrollbar-width: none; }
+      }
     </style>
   </head>
   <body>

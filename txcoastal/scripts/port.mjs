@@ -51,7 +51,7 @@ code =
   `import { getSolunarTimes, getSolunarPeriodAtTime, setSolunarLocation } from "./solunar.js";\n` + code;
 
 // 3. Keep solunar.js pointed at the selected bay
-const locLine = code.match(/^(\s*)const \[location, setLocation\] = useState\([^\n]*\n/m);
+const locLine = code.match(/^(\s*)const \[location, *setLocation\] *= *useState\([^\n]*\n/m);
 must(locLine, "`const [location, setLocation] = useState(...)` in App");
 code = code.replace(locLine[0], `${locLine[0]}${locLine[1]}setSolunarLocation(location.lat, location.lon);\n`);
 
