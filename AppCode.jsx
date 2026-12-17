@@ -1081,7 +1081,8 @@ const recoverJournal=()=>{ try{const b=localStorage.getItem("txfish_journal_back
 const loadPrefs=()=>{ try{return JSON.parse(localStorage.getItem("txfish_prefs")||"{}")}catch(e){return {}} };
 const savePrefs=p=>{ try{localStorage.setItem("txfish_prefs",JSON.stringify(p))}catch(e){} };
 const loadLastExported=()=>{ try{return localStorage.getItem("txfish_last_exported")||null;}catch(e){return null;} };
-const saveLastExported=()=>{ try{localStorage.setItem("txfish_last_exported",new Date().toISOString());}catch(e){} };
+// Also tells the sidebar BackupWidget, so an export from Settings updates "Never backed up" right away
+const saveLastExported=()=>{ try{const t=new Date().toISOString(); localStorage.setItem("txfish_last_exported",t); window.dispatchEvent(new CustomEvent("txfish-exported",{detail:t}));}catch(e){} };
 // Mobile devices (iPhone/iPad/Android) get the native share sheet for exports:
 // a Blob + <a download> silently does nothing in an iOS home-screen (standalone) app.
 const isMobileDevice=()=>{
@@ -4021,6 +4022,11 @@ const NAV=[
 
 function BackupWidget({journalCount,sidebarOpen}){
   const [lastExp,setLastExp]=useState(loadLastExported);
+  useEffect(()=>{
+    const onExp=e=>setLastExp(e.detail||loadLastExported());
+    window.addEventListener("txfish-exported",onExp);
+    return ()=>window.removeEventListener("txfish-exported",onExp);
+  },[]);
   const [justSaved,setJustSaved]=useState(false);
 
   if(!journalCount||!sidebarOpen) return null;
