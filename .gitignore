@@ -10,3 +10,6 @@ TXCoastalFishing.html
 TXCoastal_ForAvinash/
 TXCoastal_ForAvinash.zip
 build_html.py
+
+# Journal backup files (personal data), e.g. Max_12_trips_backup.json
+*backup*.json

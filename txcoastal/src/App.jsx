@@ -4027,6 +4027,35 @@ const NAV=[
   {id:"settings",label:"Settings",Icon:Settings},
 ];
 
+// Phone backup reminder: the sidebar BackupWidget isn't shown on phones, and
+// Safari can clear a site's data, so remind phone users to export every 7 days.
+// "Later" hides it for 3 days. Shown on Dashboard, Journal and Settings.
+const BACKUP_EVERY_DAYS=7, BACKUP_SNOOZE_DAYS=3;
+function MobileBackupReminder({journalCount}){
+  const [lastExp,setLastExp]=useState(loadLastExported);
+  const [snoozeUntil,setSnoozeUntil]=useState(()=>{ try{return +localStorage.getItem("txfish_backup_snooze")||0;}catch(e){return 0;} });
+  useEffect(()=>{
+    const onExp=e=>setLastExp(e.detail||loadLastExported());
+    window.addEventListener("txfish-exported",onExp);
+    return ()=>window.removeEventListener("txfish-exported",onExp);
+  },[]);
+  if(!journalCount) return null;
+  const daysSince=lastExp?Math.floor((Date.now()-new Date(lastExp).getTime())/86400000):null;
+  const due=daysSince===null||daysSince>=BACKUP_EVERY_DAYS;
+  if(!due||Date.now()<snoozeUntil) return null;
+  const later=()=>{ const t=Date.now()+BACKUP_SNOOZE_DAYS*86400000; try{localStorage.setItem("txfish_backup_snooze",String(t));}catch(e){} setSnoozeUntil(t); };
+  return (
+    <div role="status" style={{display:"flex",alignItems:"center",gap:10,marginBottom:12,borderRadius:10,border:`1px solid ${C.orange}44`,background:C.orange+"11",padding:"10px 12px"}}>
+      <div style={{flex:1,minWidth:0}}>
+        <div style={{color:C.orange,fontSize:12,fontWeight:700}}>⚠️ {journalCount} {journalCount===1?"trip":"trips"} · {daysSince===null?"never backed up":`last backup ${daysSince}d ago`}</div>
+        <div style={{color:C.textMut,fontSize:11,marginTop:2,lineHeight:1.35}}>Trips live only on this phone. Save a backup to Files.</div>
+      </div>
+      <button onClick={()=>exportJournal()} style={{background:C.orange+"22",border:`1px solid ${C.orange}55`,color:C.orange,borderRadius:6,padding:"7px 10px",fontSize:12,fontWeight:700,cursor:"pointer",flexShrink:0}}>💾 Export</button>
+      <button onClick={later} aria-label="Remind me later" style={{background:"none",border:"none",color:C.textMut,fontSize:11,cursor:"pointer",padding:"7px 2px",flexShrink:0}}>Later</button>
+    </div>
+  );
+}
+
 function BackupWidget({journalCount,sidebarOpen}){
   const [lastExp,setLastExp]=useState(loadLastExported);
   useEffect(()=>{
@@ -4124,6 +4153,7 @@ function App() {
 
         {/* Main scrollable content */}
         <div style={{flex:1,overflowY:"auto",padding:"14px 12px 90px 12px",WebkitOverflowScrolling:"touch"}}>
+          {(tab==="dashboard"||tab==="journal"||tab==="settings")&&<MobileBackupReminder journalCount={journal.length}/>}
           {tab==="dashboard"&&<Dashboard location={location}/>}
           {tab==="patterns"&&<PatternMatcher location={location} journalEntries={journal} weights={weights} setWeights={handleWeights}/>}
           {tab==="forecast"&&<ForecastTab location={location} journalEntries={journal} weights={weights}/>}
