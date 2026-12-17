@@ -2,7 +2,7 @@
 
 ```bash
 npm install          # first time only
-npm run port         # AppCode.jsx (or AppCode.compiled.js) → src/App.jsx
+npm run port         # ../AppCode.jsx → src/App.jsx
 npm run dev          # live-reload dev server
 npm run build        # production build → dist/ (deploy this folder)
 npm run preview      # serve dist/ at http://localhost:4173 to test offline/PWA
@@ -15,5 +15,6 @@ edit `src/App.jsx` directly and drop the port step.
 - `src/UpdateBanner.jsx`: "Update available — tap to reload" after a new deploy.
 - `vite.config.js`: PWA manifest + offline cache (NOAA / weather data is network-first).
 
-Still to move over from `build_html.py` once it arrives: the seed-data restore
-(`txfish_seed_version`) and any extra meta tags.
+- `src/seed.js`: replaces build_html.py's head script (Baffin Bay default on first
+  open, never deletes a journal). Max's own entries aren't in the repo; load them
+  with Settings → Choose Backup File…
