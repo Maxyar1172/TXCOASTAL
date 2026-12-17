@@ -1050,7 +1050,8 @@ const loadPrefs=()=>{ try{return JSON.parse(localStorage.getItem("txfish_prefs")
 const savePrefs=p=>{ try{localStorage.setItem("txfish_prefs",JSON.stringify(p))}catch(e){} };
 const loadLastExported=()=>{ try{return localStorage.getItem("txfish_last_exported")||null;}catch(e){return null;} };
 // Also tells the sidebar BackupWidget, so an export from Settings updates "Never backed up" right away
-const saveLastExported=()=>{ try{const t=new Date().toISOString(); localStorage.setItem("txfish_last_exported",t); window.dispatchEvent(new CustomEvent("txfish-exported",{detail:t}));}catch(e){} };
+// Optional t (ISO string) = when that backup was made; used after a restore from a backup file.
+const saveLastExported=(t)=>{ try{t=t||new Date().toISOString(); localStorage.setItem("txfish_last_exported",t); window.dispatchEvent(new CustomEvent("txfish-exported",{detail:t}));}catch(e){} };
 // Mobile devices (iPhone/iPad/Android) get the native share sheet for exports:
 // a Blob + <a download> silently does nothing in an iOS home-screen (standalone) app.
 const isMobileDevice=()=>{
@@ -1116,7 +1117,9 @@ function parseBackup(text){
   const bad=entries.findIndex(e=>!e||typeof e!=="object"||Array.isArray(e)||e.id==null||!e.date);
   if(bad!==-1) throw new Error(`Entry ${bad+1} in that file is missing its id or date, so the backup looks damaged. Nothing was changed.`);
   const prefs=(d&&!Array.isArray(d)&&d.prefs&&typeof d.prefs==="object")?d.prefs:null;
-  return {entries,prefs};
+  const ts=d&&!Array.isArray(d)&&d.exportedAt?new Date(d.exportedAt):null;
+  const exportedAt=ts&&!isNaN(ts)?ts.toISOString():null;
+  return {entries,prefs,exportedAt};
 }
 
 // Read a File chosen in an <input type="file">. Uses FileReader for older iOS WebKit.
@@ -3085,7 +3088,8 @@ function SettingsPanel({location,setLocation,onRecover}) {
   const [importText,setImportText]=useState("");
   const fileInputRef=useRef(null);
   // Validate, confirm, then replace the journal. Current entries become the auto-backup.
-  const restoreFromText=(text,source)=>{
+  // fileTime: the file's last-modified time, for older backups that don't record exportedAt
+  const restoreFromText=(text,source,fileTime)=>{
     let parsed;
     try{ parsed=parseBackup(text); }
     catch(e){ alert(e.message); return false; }
@@ -3096,6 +3100,9 @@ function SettingsPanel({location,setLocation,onRecover}) {
       if(!ok) return false;
     }
     onRecover(parsed.entries);
+    // The journal now matches a backup that exists, so don't flip back to "Never backed up"
+    const backedUpAt=parsed.exportedAt||fileTime;
+    if(backedUpAt) saveLastExported(backedUpAt);
     alert(`✅ Restored ${n} ${n===1?"entry":"entries"}!`);
     return true;
   };
@@ -3105,7 +3112,7 @@ function SettingsPanel({location,setLocation,onRecover}) {
     const file=input.files&&input.files[0];
     if(!file) return;
     readFileText(file)
-      .then(text=>{ restoreFromText(text,`"${file.name}"`); })
+      .then(text=>{ restoreFromText(text,`"${file.name}"`,file.lastModified?new Date(file.lastModified).toISOString():null); })
       .catch(err=>{ alert("Could not read that file: "+(err&&err.message?err.message:err)); })
       .then(()=>{ input.value=""; }); // so picking the same file again still fires onChange
   };
@@ -3178,7 +3185,9 @@ function SettingsPanel({location,setLocation,onRecover}) {
 // ─── APP ROOT ─────────────────────────────────────────────────────────────────
 // ─── CATCH ANALYTICS ──────────────────────────────────────────────────────────
 // Analyzes all journal entries and surfaces personal performance stats,
-// trophy trout tracking (24"+), species breakdown, top spots, and lure stats.
+// trophy trout tracking (25"+), species breakdown, top spots, and lure stats.
+// Trophy trout = biggest fish in the batch is at least this long (inches). Max confirmed 25" on 2026-12-17.
+const TROPHY_MIN_IN = 25;
 
 function CatchAnalytics({ entries }) {
   const [view, setView] = useState("overview"); // overview | trout | species | spots | lures
@@ -3218,8 +3227,8 @@ function CatchAnalytics({ entries }) {
     // ── Trout-specific ────────────────────────────────────────────────────────
     const troutItems = allItems.filter(c => /trout/i.test(c.species || ""));
     const totalTrout = troutItems.reduce((s, c) => s + (c.count || 0), 0);
-    const trophyItems = troutItems.filter(c => (c.biggest || 0) >= 24);
-    const trophyCount = trophyItems.length; // # of catch batches with a 24"+ fish
+    const trophyItems = troutItems.filter(c => (c.biggest || 0) >= TROPHY_MIN_IN);
+    const trophyCount = trophyItems.length; // # of catch batches with a 25"+ fish
     const biggestTrout = troutItems.reduce((mx, c) => (!mx || (c.biggest || 0) > (mx.biggest || 0)) ? c : mx, null);
 
     // Size distribution buckets (using `biggest` per batch as proxy)
@@ -3240,7 +3249,7 @@ function CatchAnalytics({ entries }) {
       }).length,
     }));
 
-    // Spots where 24"+ trout were caught
+    // Spots where 25"+ trout were caught
     const trophyBySpot = {};
     for (const c of trophyItems) {
       trophyBySpot[c.spot] = (trophyBySpot[c.spot] || 0) + 1;
@@ -3250,7 +3259,7 @@ function CatchAnalytics({ entries }) {
       .slice(0, 5)
       .map(([spot, count]) => ({ spot, count }));
 
-    // Lures on trophy entries (entries that had at least one 24"+ trout batch)
+    // Lures on trophy entries (entries that had at least one 25"+ trout batch)
     const trophyEntryIds = new Set(trophyItems.map(c => c.entryId));
     const trophyLureCounts = {};
     for (const e of entries) {
@@ -3312,12 +3321,12 @@ function CatchAnalytics({ entries }) {
       count: trophyEntries.filter(e => { const wt = e.conditions?.waterTemp; return wt != null && wt >= b.min && wt <= b.max; }).length,
     }));
 
-    // ── Time of day + solunar analytics for timed 24"+ catches ────────────────
+    // ── Time of day + solunar analytics for timed 25"+ catches ────────────────
     const trophyTimedCatches = [];
     for (const e of entries) {
       for (const c of (e.catch || [])) {
         if (!/trout/i.test(c.species || "")) continue;
-        if ((c.biggest || 0) < 24) continue;
+        if ((c.biggest || 0) < TROPHY_MIN_IN) continue;
         if (!c.time) continue;
         const parts = c.time.split(":");
         const hour = parseInt(parts[0]);
@@ -3478,7 +3487,7 @@ function CatchAnalytics({ entries }) {
         {[
           { label: "Trips Logged", value: data.totalTrips, color: C.teal },
           { label: "Total Fish", value: data.totalFish, color: C.green },
-          { label: "Trophy Trout 24\"+", value: data.trophyCount, color: C.yellow, note: `batches w/ 24"+ fish` },
+          { label: "Trophy Trout 25\"+", value: data.trophyCount, color: C.yellow, note: `batches w/ 25"+ fish` },
           { label: "All-Time Best", value: data.personalBest ? `${data.personalBest.biggest}"` : "—",
             color: C.orange, note: data.personalBest ? `${data.personalBest.species}` : "" },
         ].map(s => (
@@ -3507,14 +3516,14 @@ function CatchAnalytics({ entries }) {
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
               <span style={{ fontSize: 28 }}>🎯</span>
               <div>
-                <div style={{ color: C.text, fontWeight: 800, fontSize: 17 }}>Speckled Trout — Trophy Tracker (24"+)</div>
-                <div style={{ color: C.textSec, fontSize: 12 }}>Tracks catch batches where the biggest fish was 24" or larger</div>
+                <div style={{ color: C.text, fontWeight: 800, fontSize: 17 }}>Speckled Trout — Trophy Tracker (25"+)</div>
+                <div style={{ color: C.textSec, fontSize: 12 }}>Tracks catch batches where the biggest fish was 25" or larger</div>
               </div>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
               {[
                 { label: "Total Trout", value: data.totalTrout, color: C.teal },
-                { label: "Trophy Batches (24\"+)", value: data.trophyCount, color: C.yellow },
+                { label: "Trophy Batches (25\"+)", value: data.trophyCount, color: C.yellow },
                 { label: "Personal Best", value: data.biggestTrout ? `${data.biggestTrout.biggest}"` : "—", color: C.orange, note: data.biggestTrout?.spot },
               ].map(s => (
                 <div key={s.label} style={{ background: s.color + "11", border: `1px solid ${s.color}33`, borderRadius: 10, padding: "12px 16px", flex: 1, minWidth: 120 }}>
@@ -3550,9 +3559,9 @@ function CatchAnalytics({ entries }) {
 
           {/* Trophy spots + lures side by side */}
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-            {/* Best spots for 24"+ */}
+            {/* Best spots for 25"+ */}
             <Card style={{ flex: 1, minWidth: 240 }}>
-              <div style={{ color: C.text, fontWeight: 700, fontSize: 14, marginBottom: 12 }}>📍 Best Spots for 24"+ Trout</div>
+              <div style={{ color: C.text, fontWeight: 700, fontSize: 14, marginBottom: 12 }}>📍 Best Spots for 25"+ Trout</div>
               {data.topTrophySpots.length ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {data.topTrophySpots.map((s, i) => (
@@ -3566,7 +3575,7 @@ function CatchAnalytics({ entries }) {
                   ))}
                 </div>
               ) : (
-                <div style={{ color: C.textMut, fontSize: 12 }}>No 24"+ trout logged yet.</div>
+                <div style={{ color: C.textMut, fontSize: 12 }}>No 25"+ trout logged yet.</div>
               )}
             </Card>
 
@@ -3595,11 +3604,11 @@ function CatchAnalytics({ entries }) {
           {data.trophyCount > 0 && (
             <Card>
               <div style={{ color: C.text, fontWeight: 700, fontSize: 14, marginBottom: 4 }}>
-                🕐 Time of Day — 24"+ Trout Catches
+                🕐 Time of Day — 25"+ Trout Catches
               </div>
               <div style={{ color: C.textSec, fontSize: 12, marginBottom: 12 }}>
                 {data.totalTimed > 0
-                  ? `${data.totalTimed} timed 24"+ catch${data.totalTimed !== 1 ? "es" : ""} across your trophy trips`
+                  ? `${data.totalTimed} timed 25"+ catch${data.totalTimed !== 1 ? "es" : ""} across your trophy trips`
                   : "Add catch times when logging trips to unlock this analysis"}
               </div>
 
@@ -3611,7 +3620,7 @@ function CatchAnalytics({ entries }) {
                       <XAxis dataKey="label" tick={{ fill: C.textSec, fontSize: 10 }} />
                       <YAxis tick={{ fill: C.textMut, fontSize: 9 }} allowDecimals={false} />
                       <Tooltip contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 12 }}
-                        formatter={v => [v, "24\"+ catches"]} />
+                        formatter={v => [v, "25\"+ catches"]} />
                       <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                         {data.hourBuckets.map((b, i) => (
                           <Cell key={i} fill={b.peak ? C.yellow : b.count > 0 ? C.teal : C.border} />
@@ -3717,7 +3726,7 @@ function CatchAnalytics({ entries }) {
                 ⚡ Trophy Trip Conditions Profile
               </div>
               <div style={{ color: C.textSec, fontSize: 12, marginBottom: 14 }}>
-                Actual conditions on each 24"+ trip — sorted by biggest fish. No averages.
+                Actual conditions on each 25"+ trip — sorted by biggest fish. No averages.
               </div>
 
               {/* Per-trip conditions table */}
