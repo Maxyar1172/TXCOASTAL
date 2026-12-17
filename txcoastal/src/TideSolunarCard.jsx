@@ -20,7 +20,7 @@ const C = {
 };
 
 // How much each factor counts in the bite score (adds to 1)
-const BITE_WEIGHTS = { solunar: 0.45, tide: 0.4, light: 0.15 };
+const BITE_WEIGHTS = { solunar: 0.4, tide: 0.45, light: 0.15 }; // set by Max 2026-12-17
 const SLACK_FT_PER_HR = 0.05; // slower than this = slack water
 
 // ── dates & formatting ───────────────────────────────────────────────────────
