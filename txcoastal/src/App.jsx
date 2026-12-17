@@ -3235,10 +3235,10 @@ function CatchAnalytics({ entries }) {
     const buckets = [
       { label: '<18"', min: 0, max: 17.9, color: C.textMut },
       { label: '18–21"', min: 18, max: 21.9, color: C.teal },
-      { label: '22–23"', min: 22, max: 23.9, color: C.green },
-      { label: '24–26"', min: 24, max: 26.9, color: C.yellow },
+      { label: '22–24"', min: 22, max: TROPHY_MIN_IN - 0.1, color: C.green },
+      { label: '25–26"', min: TROPHY_MIN_IN, max: 26.9, color: C.yellow }, // trophy groups start here
       { label: '27–29"', min: 27, max: 29.9, color: C.orange },
-      { label: '30"+"', min: 30, max: 999, color: "#ef4444" },
+      { label: '30"+', min: 30, max: 999, color: "#ef4444" },
     ];
     const sizeDistData = buckets.map(b => ({
       label: b.label,
