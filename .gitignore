@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dev-dist/
+.DS_Store
+# Max's personal journal data — never commit
+TXCoastalFishing.html
+# Docs / handoff files
+*.docx
