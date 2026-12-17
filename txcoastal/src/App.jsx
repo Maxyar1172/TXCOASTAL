@@ -1159,7 +1159,7 @@ const C = {
   accent:"#0ea5e9", teal:"#14b8a6", green:"#10b981",
   yellow:"#f59e0b", orange:"#f97316", red:"#ef4444",
   purple:"#c084fc", indigo:"#818cf8",
-  text:"#f0f9ff", textSec:"#94a3b8", textMut:"#64748b",
+  text:"#f0f9ff", textSec:"#94a3b8", textMut:"#7d8ca3",
 };
 
 const Card = ({children,style={}}) => (

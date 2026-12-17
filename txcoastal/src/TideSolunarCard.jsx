@@ -16,7 +16,7 @@ import { getSolunarHourly, getSolunarWindows, getSunTimes, texasISO, texasHour, 
 const C = {
   card: "#0f2040", border: "#1e3a5f", accent: "#0ea5e9", teal: "#14b8a6",
   green: "#10b981", yellow: "#f59e0b", orange: "#f97316", purple: "#c084fc",
-  text: "#f0f9ff", textSec: "#94a3b8", textMut: "#64748b",
+  text: "#f0f9ff", textSec: "#94a3b8", textMut: "#7d8ca3",
 };
 
 // How much each factor counts in the bite score (adds to 1)
