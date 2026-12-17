@@ -1785,22 +1785,116 @@ const saveLastExported = () => {
     localStorage.setItem("txfish_last_exported", new Date().toISOString());
   } catch (e) {}
 };
-// Trigger a journal backup download and record the timestamp
-function exportJournal() {
-  const d = {
-    journal: loadJournal(),
-    prefs: loadPrefs()
-  };
-  const b = new Blob([JSON.stringify(d, null, 2)], {
+// Mobile devices (iPhone/iPad/Android) get the native share sheet for exports:
+// a Blob + <a download> silently does nothing in an iOS home-screen (standalone) app.
+const isMobileDevice = () => {
+  try {
+    const ua = navigator.userAgent || "";
+    return /iPad|iPhone|iPod|Android/i.test(ua) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  } catch (e) {
+    return false;
+  }
+};
+function downloadText(text, filename) {
+  const b = new Blob([text], {
     type: "application/json"
   });
   const u = URL.createObjectURL(b);
   const a = document.createElement("a");
   a.href = u;
-  a.download = `txfish_backup_${todayISO()}.json`;
+  a.download = filename;
+  a.rel = "noopener";
+  a.style.display = "none";
+  // Must be in the DOM for Firefox; harmless elsewhere
+  document.body.appendChild(a);
   a.click();
-  saveLastExported();
-  return new Date();
+  document.body.removeChild(a);
+  // Revoke later: Safari aborts the download if the URL is revoked immediately
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
+}
+// Trigger a journal backup download (or share sheet on mobile).
+// Returns a Promise<boolean>: true once the backup was handed off, false if cancelled/failed.
+// Must be called directly from a click handler (navigator.share needs a user gesture).
+function exportJournal() {
+  const d = {
+    app: "txfish",
+    backupVersion: 1,
+    exportedAt: new Date().toISOString(),
+    journal: loadJournal(),
+    prefs: loadPrefs()
+  };
+  const json = JSON.stringify(d, null, 2);
+  const filename = `txfish_backup_${todayISO()}.json`;
+  if (isMobileDevice() && navigator.share && navigator.canShare && typeof File === "function") {
+    try {
+      const file = new File([json], filename, {
+        type: "application/json"
+      });
+      if (navigator.canShare({
+        files: [file]
+      })) {
+        return navigator.share({
+          files: [file],
+          title: "TX Fishing journal backup"
+        }).then(() => {
+          saveLastExported();
+          return true;
+        }).catch(err => {
+          // User closed the share sheet: not an error, nothing saved
+          if (err && err.name === "AbortError") return false;
+          try {
+            downloadText(json, filename);
+            saveLastExported();
+            return true;
+          } catch (e2) {
+            return false;
+          }
+        });
+      }
+    } catch (e) {}
+  }
+  try {
+    downloadText(json, filename);
+    saveLastExported();
+    return Promise.resolve(true);
+  } catch (e) {
+    alert("Export failed: " + (e && e.message ? e.message : e));
+    return Promise.resolve(false);
+  }
+}
+
+// Parse and validate backup text (file contents or pasted JSON).
+// Accepts the current {journal, prefs} format and older bare-array backups.
+// Returns {entries, prefs} or throws an Error with a user-readable message.
+function parseBackup(text) {
+  const clean = String(text || "").replace(/^\uFEFF/, "").trim();
+  if (!clean) throw new Error("The backup is empty.");
+  let d;
+  try {
+    d = JSON.parse(clean);
+  } catch (e) {
+    throw new Error("That isn't valid backup data. Make sure you picked a txfish_backup .json file, or pasted its full contents.");
+  }
+  const entries = Array.isArray(d) ? d : d && d.journal;
+  if (!Array.isArray(entries)) throw new Error("No journal entries found in that file.");
+  const bad = entries.findIndex(e => !e || typeof e !== "object" || Array.isArray(e) || e.id == null || !e.date);
+  if (bad !== -1) throw new Error(`Entry ${bad + 1} in that file is missing its id or date, so the backup looks damaged. Nothing was changed.`);
+  const prefs = d && !Array.isArray(d) && d.prefs && typeof d.prefs === "object" ? d.prefs : null;
+  return {
+    entries,
+    prefs
+  };
+}
+
+// Read a File chosen in an <input type="file">. Uses FileReader for older iOS WebKit.
+function readFileText(file) {
+  if (file && typeof file.text === "function") return file.text();
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ""));
+    r.onerror = () => reject(r.error || new Error("Could not read the file."));
+    r.readAsText(file);
+  });
 }
 
 // ─── SHARED UI COMPONENTS ─────────────────────────────────────────────────────
@@ -2884,7 +2978,7 @@ function Dashboard({
     unit: "mph",
     trendV: wm === null || wm === void 0 ? void 0 : wm.windTrend,
     color: C.accent
-  }), "}", /*#__PURE__*/React.createElement(Pill, {
+  }), /*#__PURE__*/React.createElement(Pill, {
     icon: Waves,
     label: "Tide Avg",
     value: (_d$tideAvg2 = d.tideAvg) === null || _d$tideAvg2 === void 0 ? void 0 : _d$tideAvg2.toFixed(2),
@@ -6473,17 +6567,41 @@ function SettingsPanel({
     exportJournal();
   };
   const [importText, setImportText] = useState("");
-  const handleImport = () => {
+  const fileInputRef = useRef(null);
+  // Validate, confirm, then replace the journal. Current entries become the auto-backup.
+  const restoreFromText = (text, source) => {
+    let parsed;
     try {
-      const d = JSON.parse(importText);
-      const entries = Array.isArray(d) ? d : d.journal;
-      if (!Array.isArray(entries)) throw new Error("Invalid format");
-      onRecover(entries);
-      alert(`✅ Restored ${entries.length} entries!`);
-      setImportText("");
+      parsed = parseBackup(text);
     } catch (e) {
-      alert("Could not read that data. Paste the full contents of your exported backup file.");
+      alert(e.message);
+      return false;
     }
+    const current = loadJournal();
+    const n = parsed.entries.length;
+    if (current.length > 0) {
+      const ok = window.confirm(`Replace your ${current.length} current ${current.length === 1 ? "entry" : "entries"} with ${n} ${n === 1 ? "entry" : "entries"} from ${source}?\n\nYour current entries will be kept as the auto-backup, so you can undo this from Settings.`);
+      if (!ok) return false;
+    }
+    onRecover(parsed.entries);
+    alert(`✅ Restored ${n} ${n === 1 ? "entry" : "entries"}!`);
+    return true;
+  };
+  const handleImport = () => {
+    if (restoreFromText(importText, "the pasted backup")) setImportText("");
+  };
+  const handleImportFile = e => {
+    const input = e.target;
+    const file = input.files && input.files[0];
+    if (!file) return;
+    readFileText(file).then(text => {
+      restoreFromText(text, `"${file.name}"`);
+    }).catch(err => {
+      alert("Could not read that file: " + (err && err.message ? err.message : err));
+    }).then(() => {
+      // Clear so picking the same file again still fires onChange
+      input.value = "";
+    });
   };
   const backupEntries = recoverJournal();
   return /*#__PURE__*/React.createElement("div", {
@@ -6588,6 +6706,8 @@ function SettingsPanel({
     }
   }, "The app saved a backup before the last change. Click to restore."), /*#__PURE__*/React.createElement("button", {
     onClick: () => {
+      const cur = loadJournal().length;
+      if (cur > 0 && !window.confirm(`Replace your ${cur} current entries with the ${backupEntries.length} entries in the auto-backup?`)) return;
       onRecover(backupEntries);
       alert(`✅ Restored ${backupEntries.length} entries from auto-backup!`);
     },
@@ -6602,7 +6722,26 @@ function SettingsPanel({
       fontSize: 12,
       marginBottom: 6
     }
-  }, "Paste exported backup JSON to restore entries:"), /*#__PURE__*/React.createElement("textarea", {
+  }, "Restore from a backup file:"), /*#__PURE__*/React.createElement("input", {
+    ref: fileInputRef,
+    type: "file",
+    onChange: handleImportFile,
+    style: {
+      display: "none"
+    }
+  }), /*#__PURE__*/React.createElement("button", {
+    onClick: () => fileInputRef.current && fileInputRef.current.click(),
+    style: {
+      ...btnStyle(C.accent),
+      marginBottom: 12
+    }
+  }, "Choose Backup File\u2026"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: C.textSec,
+      fontSize: 12,
+      marginBottom: 6
+    }
+  }, "Or paste exported backup JSON:"), /*#__PURE__*/React.createElement("textarea", {
     value: importText,
     onChange: e => setImportText(e.target.value),
     rows: 3,
@@ -8487,10 +8626,12 @@ function BackupWidget({
   const borderColor = urgent ? C.orange : C.green;
   const bg = urgent ? C.orange + "11" : C.green + "11";
   function doExport() {
-    exportJournal();
-    setLastExp(new Date().toISOString());
-    setJustSaved(true);
-    setTimeout(() => setJustSaved(false), 2500);
+    exportJournal().then(ok => {
+      if (!ok) return;
+      setLastExp(new Date().toISOString());
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 2500);
+    });
   }
   return /*#__PURE__*/React.createElement("div", {
     style: {
